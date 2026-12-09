@@ -4,8 +4,6 @@ Maxim Yakimenko
 
 https://max-git-alt.github.io/cart253/final/prototype/
 
-![Screenshot of the Model Sheet prototype](cart253/images/prototype-screenshot.png)
-
 ## Description
 
 Model Sheet is an interactive sheet for Qwen2.5-3B-Instruct. It shows the model from several angles: architecture, operator slice, reliability envelope, activation trace, competency edge, signed poles, observations, and mechanism hypotheses. It also marks every claim as observed, interpolated, extrapolated, or unknown.
