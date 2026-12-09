@@ -1,14 +1,14 @@
 # Model Sheet: A Measured Map of a Small Language Model
 
-Max
+Maxim Yakimenko
 
-[View this project online](https://max-git-alt.github.io/cart253/final/prototype/)
+https://max-git-alt.github.io/cart253/final/prototypes/
 
-![Screenshot of the Model Sheet prototype](../../screenshots/final/prototype-screenshot.png)
+![Screenshot of the Model Sheet prototype](images/prototype-screenshot.png)
 
 ## Description
 
-Model Sheet is an interactive sheet for Qwen2.5-3B-Instruct. It shows the model from several angles — architecture, operator slice, reliability envelope, activation trace, competency edge, signed poles, observations, and mechanism hypotheses — and marks every claim as observed, interpolated, extrapolated, or unknown.
+Model Sheet is an interactive sheet for Qwen2.5-3B-Instruct. It shows the model from several angles: architecture, operator slice, reliability envelope, activation trace, competency edge, signed poles, observations, and mechanism hypotheses. It also marks every claim as observed, interpolated, extrapolated, or unknown.
 
 A model sheet in animation is a set of views that lets someone else draw the same character consistently. This project applies that idea to a language model. Instead of a single accuracy score or a chat window, the sheet gives the reader a collection of views:
 
@@ -31,31 +31,6 @@ The published demo is recorded: it answers its own read-only API calls from the 
 - On **Mechanisms**, compare supported, refuted, and unresolved hypotheses and follow the evidence links.
 - Use **Export JSON** to download the recorded sheet bundle.
 - Press `←` and `→` while the visual demo is open to move between steps.
-
-## What is measured
-
-| View | Source |
-|---|---|
-| Architecture, Overview, Slice, Layers, Integrity | Static analysis of the Q4_K_M GGUF file |
-| Envelope & Maps, Observations | Probes of the Q4_K_M GGUF (11 observed cells) |
-| Trace | Logit Lens traces of four prompts (two right, two wrong) |
-| Competency Edge | M0–M4 on the 240-item competency suite (240 / 240 measured) |
-| Poles | Pole map on six task families, prompt paths, and a correctness forecast |
-| Mechanisms | Ablation tests of four hypotheses about two wrong capitals |
-
-The research measurements were made on the bf16 Hugging Face weights on one RTX 3070 Ti (8 GB). The sheet audits the Q4_K_M file. That difference is stated in the recorded banner and in the provenance blocks.
-
-## What is not measured
-
-The sheet keeps its limits visible:
-
-- 11 of 20 envelope regions are observed; 9 are unknown; the recorded sheet has 0 interpolated and 0 extrapolated regions.
-- 0 competency clusters reach the p < 0.01 support threshold. The closest is p = 0.0495.
-- The held-out competency edge is not computed: the model is at ceiling through the measured long-context range (all 16 long items correct, up to about 29k tokens).
-- The pole meta-hypothesis is not measured because there are no offshoots to correlate.
-- The sheet is a partial scientific result, not a claim that the model is fully understood.
-
-Negative results are kept on purpose. A sheet that hides its nulls is a marketing sheet, not a record.
 
 ## Inspirations
 
