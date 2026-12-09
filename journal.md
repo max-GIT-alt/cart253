@@ -36,6 +36,6 @@ Arrays are a weird thing for me. I used to confuse lists, dictionaries, and arra
 
 ## December 08, 2026
 
-![Screenshot of my course website](prototype-screenshot.png)
+![Screenshot of my course website](images/prototype-screenshot.png)
 
 My final submission to CART is my personal project hosted here via github.io and in a complete version here research.yakimoto.io . The goal here was to showcase several different things. First, that the class showed me a different way of looking at things. CART 253 was never a class I took with the intention of seeking a challenge, but it did teach me the importance of presentation and coherence in the products I aim to design. Yakimoto.io in general came from that idea. The Second thing I wanted to showcase is my effort towards AI independence. Specifically, I wanted to show that there's was a way to handle AI work and solving the black-box problem in an age where hand coding is mostly dead. I believe that coding can and should still be done manually where possible, but for learning, not practical cases inside the industry. For context, much of this project is AI coded, but coded with AI tools I created. From the harness, to the workspace, to the custom environment with BEND verification, and so much more. SO I aim to present my work honestly, and show that I do still also understand the fundamentals of arrays, strings, and web dev work. 
