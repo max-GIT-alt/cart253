@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0f14">
+  <title>Model Sheet: Qwen2.5-3B (recorded demo)</title>
+  <link rel="stylesheet" href="static/css/styles.css">
+<script>
+/* Recorded demo: answer the app's read-only API calls from a snapshot of
+ * Qwen2.5-3B results. Nothing is sent to a server; nothing runs live. */
+(function () {
+  var base = new URL('data/', document.baseURI);
+  var realFetch = window.fetch.bind(window);
+  function json(status, body) {
+    return new Response(JSON.stringify(body), { status: status, headers: { 'content-type': 'application/json' } });
+  }
+  function file(name) { return realFetch(new URL(name, base)); }
+  window.fetch = function (input, init) {
+    var url = new URL(typeof input === 'string' ? input : input.url, document.baseURI);
+    var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    var i = url.pathname.indexOf('/api/');
+    if (i < 0) return realFetch(input, init);
+    var path = url.pathname.slice(i);
+    if (method === 'GET') {
+      if (path === '/api/sheet' || path === '/api/export') return file('sheet.json');
+      if (path === '/api/models') return file('models.json');
+      if (path === '/api/tests/status') return file('tests-status.json');
+      if (path === '/api/maps') {
+        var t = Math.min(0.95, Math.max(0.40, parseFloat(url.searchParams.get('threshold') || '0.70')));
+        return file('maps/' + t.toFixed(2) + '.json');
+      }
+      if (path === '/api/pole_map' || path === '/api/pole-map') return file('pole_map.json');
+    }
+    return Promise.resolve(json(403, { error: 'recorded_demo', message: 'Not available in this recorded demo: nothing runs live.' }));
+  };
+})();
+</script>
+<style>
+.recorded-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:8px 16px;font:500 13px/1.4 system-ui,sans-serif;
+  background:#13233f;color:#d7e3f4;border-bottom:1px solid #2b3f63}
+.recorded-banner strong{color:#fbbf24;letter-spacing:.04em}
+.recorded-banner nav{margin-left:auto;display:flex;gap:14px}
+.recorded-banner a{color:#9cc7ff;text-decoration:none}.recorded-banner a:hover{text-decoration:underline}
+/* Live-only controls: hidden in the recorded demo. */
+#model-import-toggle,#model-import-panel,[data-run-section],#test-runner-dismiss{display:none!important}
+#model-selector{pointer-events:none}
+</style>
+</head>
+<body>
+  <div class="recorded-banner" role="note">
+    <strong>RECORDED DEMO</strong>
+    <span>Qwen2.5-3B only. Measurements are bf16; the sheet audits the Q4_K_M file. Nothing runs live; no Python runs in this page.</span>
+  </div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="wordmark" aria-label="Model Sheet">▦ MODEL SHEET</div>
+    <div class="topbar-identity">
+      <span class="topbar-model visually-hidden" id="top-model-name">TinyGPT-6L</span>
+      <select id="model-selector" class="model-select" aria-label="Select model">
+        <option value="">Loading models…</option>
+      </select>
+      <button type="button" class="btn btn-import" id="model-import-toggle"
+              aria-expanded="false" aria-controls="model-import-panel"
+              title="Set models dump directory, import GGUF / safetensors / LoRA, or fetch a remote Hugging Face model">
+        + Import
+      </button>
+      <button type="button" class="btn btn-test-all" id="run-all-tests-btn"
+              data-run-section="all"
+              title="Run all static + live tests for the active model">
+        ▶ Run All Tests
+      </button>
+      <span class="pill demo-pill">DEMO DATA</span>
+    </div>
+    <div class="topbar-hashes" aria-label="Hashes">
+      <button type="button" class="hash-chip" id="weight-hash-chip" title="Copy weights hash"
+              aria-label="Copy weights hash" data-copy-label="Weights hash">
+        <span class="hash-chip-label">W</span><code>—</code>
+      </button>
+      <button type="button" class="hash-chip" id="slice-hash-chip" title="Copy slice hash"
+              aria-label="Copy slice hash" data-copy-label="Slice hash">
+        <span class="hash-chip-label">S</span><code>—</code>
+      </button>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-demo" id="demo-toggle"
+              aria-pressed="false" aria-label="Start interactive visual demo">
+        ▶ Visual Demo
+      </button>
+      <a class="btn btn-export" id="export-link" href="data/sheet.json" download="model-sheet-qwen2.5-3b.json">
+        Export JSON
+      </a>
+    </div>
+  </header>
+
+  <section id="model-import-panel" class="import-panel" role="region"
+           aria-label="Model dump directory, import and remote fetch" hidden>
+    <div class="import-panel-inner">
+      <div class="import-row">
+        <label class="import-label" for="models-dir-input">Models dump directory</label>
+        <input type="text" id="models-dir-input" class="import-input"
+               placeholder="/path/to/models" autocomplete="off" spellcheck="false">
+        <button type="button" id="models-dir-btn" class="btn">Set &amp; Scan</button>
+      </div>
+      <div class="import-row">
+        <label class="import-label" for="model-import-input">Import file / folder</label>
+        <input type="text" id="model-import-input" class="import-input"
+               placeholder="/path/to/model.gguf, .safetensors, LoRA dir, or HF dir"
+               autocomplete="off" spellcheck="false">
+        <button type="button" id="model-import-btn" class="btn btn-demo">Import &amp; Analyze</button>
+      </div>
+      <div class="import-remote" id="remote-panel" aria-labelledby="remote-title">
+        <div class="import-remote-head">
+          <h2 class="import-remote-title" id="remote-title">Remote model (Hugging Face Hub)</h2>
+          <p class="import-remote-note">
+            Search the Hub, preview a repository, choose probe tiers, review the dry-run estimate,
+            then fetch a zero-download atlas. API keys stay in server-side environment variables
+            and are never entered here.
+          </p>
+        </div>
+        <div id="remote-panel-content" class="remote-content"></div>
+      </div>
+      <div class="import-foot">
+        <p id="model-import-status" class="import-status" aria-live="polite">
+          Supports .gguf, .safetensors, LoRA adapters (adapter_config.json), and HuggingFace model folders.
+        </p>
+        <button type="button" id="model-import-close" class="btn" aria-label="Close model import panel">Close</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="shell">
+    <aside class="rail" aria-label="Sheet navigation">
+      <nav class="rail-nav" aria-label="Sections">
+        <a class="rail-link is-active" href="#architecture" data-tab-target="architecture">Architecture</a>
+        <a class="rail-link" href="#overview" data-tab-target="overview">Overview</a>
+        <a class="rail-link" href="#slice" data-tab-target="slice">Slice</a>
+        <a class="rail-link" href="#envelope" data-tab-target="envelope">Envelope &amp; Maps</a>
+        <a class="rail-link" href="#layers-panel" data-tab-target="layers-panel">Layers</a>
+        <a class="rail-link" href="#integrity-panel" data-tab-target="integrity-panel">Integrity</a>
+        <a class="rail-link" href="#trace-panel" data-tab-target="trace-panel">Trace</a>
+        <a class="rail-link" href="#competency-panel" data-tab-target="competency-panel">Competency Edge</a>
+        <a class="rail-link" href="#pole-panel" data-tab-target="pole-panel">Poles</a>
+        <a class="rail-link" href="#observations" data-tab-target="observations">Observations</a>
+        <a class="rail-link" href="#mechanisms" data-tab-target="mechanisms">Mechanisms</a>
+      </nav>
+
+      <section class="rail-block" aria-labelledby="support-title">
+        <h2 class="rail-title" id="support-title">Support classes</h2>
+        <div id="support-legend" class="support-legend" aria-live="polite"></div>
+      </section>
+
+      <section class="rail-block" aria-labelledby="atlas-title">
+        <h2 class="rail-title" id="atlas-title">Atlas summary</h2>
+        <div id="atlas-summary" class="atlas-summary"></div>
+      </section>
+
+      <p class="build-stamp" id="build-stamp">build —</p>
+    </aside>
+
+    <main id="main" class="main" tabindex="-1" aria-busy="false">
+      <div id="loading" class="loading" role="status" aria-live="polite" aria-busy="true" hidden>
+        <div class="loading-head">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Building sheet…</span>
+        </div>
+        <div class="skeleton" aria-hidden="true">
+          <span class="skeleton-line skeleton-title"></span>
+          <span class="skeleton-line"></span>
+          <span class="skeleton-line skeleton-short"></span>
+          <div class="skeleton-grid">
+            <span class="skeleton-tile"></span>
+            <span class="skeleton-tile"></span>
+            <span class="skeleton-tile"></span>
+            <span class="skeleton-tile"></span>
+          </div>
+        </div>
+      </div>
+
+      <div id="error-banner" class="error-banner" role="alert" tabindex="-1" hidden>
+        <div class="error-copy">
+          <strong>Could not load the sheet.</strong>
+          <span id="error-message">
+            The demo atlas did not respond. Check that the local server is running,
+            then retry.
+          </span>
+        </div>
+        <button type="button" id="retry-button" class="btn">Retry</button>
+      </div>
+
+      <div class="section-tabs" id="section-tabs" role="tablist" aria-label="Model Sheet sections">
+        <button type="button" class="section-tab is-active" role="tab" aria-selected="true" aria-controls="architecture" data-tab-target="architecture">Architecture</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="overview" data-tab-target="overview">Overview</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="slice" data-tab-target="slice">Slice Graph</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="envelope" data-tab-target="envelope">Envelope &amp; 3D Maps</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="layers-panel" data-tab-target="layers-panel">Layers</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="integrity-panel" data-tab-target="integrity-panel">Integrity</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="trace-panel" data-tab-target="trace-panel">Trace</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="competency-panel" data-tab-target="competency-panel">Competency Edge</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="pole-panel" data-tab-target="pole-panel">Poles</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="observations" data-tab-target="observations">Observations</button>
+        <button type="button" class="section-tab" role="tab" aria-selected="false" aria-controls="mechanisms" data-tab-target="mechanisms">Mechanisms</button>
+      </div>
+
+      <div id="test-runner-bar" class="test-runner-bar" role="status" aria-live="polite" hidden>
+        <span id="test-runner-msg" class="test-runner-msg"></span>
+        <button type="button" class="btn" id="test-runner-dismiss" aria-label="Dismiss test status">Dismiss</button>
+      </div>
+
+      <section class="panel is-active-panel" id="architecture" data-tab-panel="architecture" role="tabpanel" aria-labelledby="architecture-title">
+        <div class="panel-head">
+          <h2 class="panel-title" id="architecture-title">Model Architecture</h2>
+          <p class="panel-note">
+            HF-style configuration summary and full Transformer block diagram derived directly from model weights and format metadata.
+          </p>
+        </div>
+        <div id="architecture-content" class="architecture-content"></div>
+      </section>
+
+      <section class="panel" id="overview" data-tab-panel="overview" role="tabpanel" aria-labelledby="overview-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="overview-title">Overview</h2>
+          <p class="panel-note">Frozen demo model, conversion provenance, and hashes.</p>
+        </div>
+        <div id="model-identity" class="identity-grid"></div>
+        <div id="model-hashes" class="hash-list" aria-label="Full hashes"></div>
+      </section>
+
+      <section class="panel" id="slice" data-tab-panel="slice" role="tabpanel" aria-labelledby="slice-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="slice-title">Slice</h2>
+          <p class="panel-note">
+            Operator-profile typed DAG. Node and edge details open in the inspector.
+          </p>
+        </div>
+        <div class="slice-meta" id="slice-meta"></div>
+        <div class="svg-frame">
+          <svg id="graph-svg" class="viewport-svg" viewBox="0 0 1200 520"
+               role="group" aria-label="Interactive model slice graph"></svg>
+        </div>
+        <p class="scroll-hint">Scroll sideways to explore the slice graph.</p>
+      </section>
+
+      <section class="panel" id="envelope" data-tab-panel="envelope" role="tabpanel" aria-labelledby="envelope-title" hidden>
+        <div class="panel-head envelope-head">
+          <div>
+            <h2 class="panel-title" id="envelope-title">Envelope &amp; 3D Topic-Competency Topology</h2>
+            <p class="panel-note">
+              3D radial reliability topology: the interior core represents highest proven competence, while the outer shell marks the estimated or proven limit of reliability across topic competency and stress.
+            </p>
+          </div>
+          <div class="view-toggle" role="group" aria-label="Envelope view mode">
+            <button type="button" class="chip view-tab is-active" id="view-3d-btn" data-envelope-view="3d" aria-pressed="true">
+              3D Reliability Topology
+            </button>
+            <button type="button" class="chip view-tab" id="view-domains-btn" data-envelope-view="domains" aria-pressed="false">
+              Knowledge Domains (6-Axis)
+            </button>
+            <button type="button" class="chip view-tab" id="view-maps4-btn" data-envelope-view="maps4" aria-pressed="false">
+              Bipolar Atlas
+            </button>
+            <button type="button" class="chip view-tab" id="view-2d-btn" data-envelope-view="2d" aria-pressed="false">
+              2D Support Heatmap
+            </button>
+          </div>
+        </div>
+        <div id="envelope-summary" class="summary-strip" aria-label="Envelope summary"></div>
+        <p id="envelope-warning" class="envelope-warning" role="note" hidden></p>
+
+        <div id="envelope-3d-wrap" class="field3d-wrap">
+          <div class="field3d-toolbar">
+            <label class="field3d-slider-label" for="field3d-threshold">
+              Reliability threshold
+              <input type="range" id="field3d-threshold" min="40" max="90" step="1" value="70">
+              <code id="field3d-threshold-value">70%</code>
+            </label>
+            <label class="field3d-check">
+              <input type="checkbox" id="field3d-uncertainty" checked>
+              Uncertainty bars
+            </label>
+            <div class="field3d-presets" role="group" aria-label="3D camera presets">
+              <button type="button" class="chip" data-field3d-preset="iso">3D Orbit</button>
+              <button type="button" class="chip" data-field3d-preset="side">Equatorial</button>
+              <button type="button" class="chip" data-field3d-preset="top">Polar Core</button>
+              <button type="button" class="chip" data-field3d-zoom="out" aria-label="Zoom out">−</button>
+              <button type="button" class="chip" data-field3d-zoom="reset" id="field3d-zoom-label" title="Reset zoom">100%</button>
+              <button type="button" class="chip" data-field3d-zoom="in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div class="field3d-stage">
+            <canvas id="envelope-3d-canvas" class="field3d-canvas" tabindex="0"
+                    role="img" aria-label="Interactive 3D reliability threshold field. Drag or use arrow keys to rotate."></canvas>
+          </div>
+          <p id="field3d-hud" class="field3d-hud" aria-live="polite"></p>
+          <div id="field3d-holes" class="holes-strip" role="region" aria-label="Reliability holes flagged for deeper testing"></div>
+        </div>
+
+        <div id="envelope-domains-wrap" class="field3d-wrap" hidden>
+          <div class="field3d-toolbar">
+            <span class="field3d-slider-label">
+              6 Major Directions + 6 Interdisciplinary Topics (estimated competence reach)
+            </span>
+            <div class="field3d-presets" role="group" aria-label="Knowledge domains 3D camera presets">
+              <button type="button" class="chip" data-domains3d-preset="iso">3D Orbit</button>
+              <button type="button" class="chip" data-domains3d-preset="side">Equatorial</button>
+              <button type="button" class="chip" data-domains3d-preset="top">Polar Hex</button>
+              <button type="button" class="chip" data-domains3d-zoom="out" aria-label="Zoom out">−</button>
+              <button type="button" class="chip" data-domains3d-zoom="reset" id="domains3d-zoom-label" title="Reset zoom">100%</button>
+              <button type="button" class="chip" data-domains3d-zoom="in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div class="field3d-stage">
+            <canvas id="domains-3d-canvas" class="field3d-canvas" tabindex="0"
+                    role="img" aria-label="Interactive 3D knowledge domain competency map across 6 major directions and 6 in-between topics."></canvas>
+          </div>
+          <p id="domains3d-hud" class="field3d-hud" aria-live="polite"></p>
+          <div id="domains3d-holes" class="holes-strip" role="region" aria-label="Knowledge domain holes flagged for deeper testing"></div>
+        </div>
+
+        <div id="envelope-maps4-wrap" class="field3d-wrap" hidden>
+          <div class="field3d-toolbar">
+            <div class="field3d-presets" role="group" aria-label="Bipolar Atlas subject">
+              <button type="button" class="chip is-active" data-maps4-subject="competency" aria-pressed="true">Competency &amp; Reliability</button>
+              <button type="button" class="chip" data-maps4-subject="knowledge" aria-pressed="false">Knowledge Domains</button>
+            </div>
+            <div class="field3d-presets" role="group" aria-label="Bipolar Atlas version">
+              <button type="button" class="chip is-active" data-maps4-mode="symbolic" aria-pressed="true">Symbolic Map (r)</button>
+              <button type="button" class="chip" data-maps4-mode="action" aria-pressed="false">Action Map (Δr)</button>
+            </div>
+            <label class="field3d-slider-label" for="maps4d-threshold">
+              Consistency floor
+              <input type="range" id="maps4d-threshold" min="40" max="95" step="1" value="70">
+              <code id="maps4d-threshold-value">70%</code>
+            </label>
+            <label class="field3d-check">
+              <input type="checkbox" id="maps4d-uncertainty" checked>
+              Uncertainty bars
+            </label>
+            <div class="field3d-presets" role="group" aria-label="Bipolar Atlas camera presets">
+              <button type="button" class="chip" data-maps4d-preset="iso">3D Orbit</button>
+              <button type="button" class="chip" data-maps4d-preset="xy">XY</button>
+              <button type="button" class="chip" data-maps4d-preset="xz">XZ</button>
+              <button type="button" class="chip" data-maps4d-preset="yz">YZ</button>
+              <button type="button" class="chip" data-maps4d-zoom="out" aria-label="Zoom out">−</button>
+              <button type="button" class="chip" data-maps4d-zoom="reset" id="maps4d-zoom-label" title="Reset zoom">100%</button>
+              <button type="button" class="chip" data-maps4d-zoom="in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div class="field3d-stage">
+            <canvas id="maps4-3d-canvas" class="field3d-canvas" tabindex="0"
+                    role="img" aria-label="Interactive 3D Bipolar Atlas integrating Reliability Topology and Knowledge Domains in Symbolic and Action modes."></canvas>
+          </div>
+          <p id="maps4d-hud" class="field3d-hud" aria-live="polite"></p>
+          <div id="maps4d-holes" class="holes-strip" role="region" aria-label="Reliability and knowledge holes flagged for deeper testing"></div>
+          <div id="maps4d-cards" class="maps4-strip" role="region" aria-label="Octant adaptability and action prescriptions"></div>
+        </div>
+
+        <div id="envelope-2d-wrap" hidden>
+          <div class="svg-frame">
+            <svg id="envelope-svg" class="viewport-svg" viewBox="0 0 1200 460"
+                 role="group" aria-label="Interactive operating envelope heatmap"></svg>
+          </div>
+          <p class="scroll-hint">Scroll sideways to explore the envelope.</p>
+        </div>
+      </section>
+
+      <section class="panel" id="layers-panel" data-tab-panel="layers-panel" role="tabpanel"
+               aria-label="Layer Breakdown & Utilization" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="layers-title">Layer Breakdown & Utilization</h2>
+          <p class="panel-note">
+            Per-layer parameter share, active versus empty capacity, effective rank
+            and residual integrity from the static SVD / Bonsai forward pass.
+          </p>
+        </div>
+      </section>
+
+      <section class="panel" id="integrity-panel" data-tab-panel="integrity-panel" role="tabpanel"
+               aria-labelledby="integrity-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="integrity-title">Integrity & Jinja Forensics</h2>
+          <p class="panel-note">
+            Static chat-template audit, weight spectral-outlier scan and dynamic
+            activation anomalies, all linked to sheet records.
+          </p>
+        </div>
+      </section>
+
+      <section class="panel" id="trace-panel" data-tab-panel="trace-panel" role="tabpanel"
+               aria-labelledby="trace-panel-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="trace-panel-title">Single Activation Trace</h2>
+          <p class="panel-note">
+            One prompt from token embedding to LM head: residual norm, cosine drift
+            and the Logit / Tuned-Lens top-1 token at every layer.
+          </p>
+        </div>
+      </section>
+
+      <section class="panel" id="competency-panel" data-tab-panel="competency-panel" role="tabpanel"
+               aria-labelledby="competency-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="competency-title">Competency Edge &amp; Neuron Map</h2>
+          <p class="panel-note">
+            Per-domain competency curves, measured behaviour against the edge predicted
+            from neurons, candidate clusters and their effect-vs-size pruning curves.
+          </p>
+        </div>
+        <div id="competency-content" class="competency-content"></div>
+      </section>
+
+      <section class="panel" id="pole-panel" data-tab-panel="pole-panel" role="tabpanel"
+               aria-labelledby="pole-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="pole-title">Poles, Jobs &amp; Prompt Paths</h2>
+          <p class="panel-note">
+            Signed poles, per-neuron cards with both poles and their gate-state components,
+            stored prompt paths drawn against the slice graph, and the correctness forecast.
+          </p>
+        </div>
+        <div id="pole-map-content" class="pole-content"></div>
+      </section>
+
+
+      <section class="panel" id="observations" data-tab-panel="observations" role="tabpanel" aria-labelledby="observations-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="observations-title">Observations</h2>
+          <p class="panel-note">
+            Measurements pinned to one slice, one condition, and one run.
+          </p>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-chips" id="kind-filters" role="group" aria-label="Filter by observation kind"></div>
+          <label class="search-field">
+            <span class="visually-hidden">Filter observations</span>
+            <input type="search" id="observation-filter" placeholder="Filter observations…"
+                   autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <p class="table-count" id="observations-count" aria-live="polite"></p>
+
+        <div class="table-wrap">
+          <table class="data-table" id="observations-table">
+            <caption class="visually-hidden">Observation records</caption>
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Condition</th>
+                <th scope="col">Metric</th>
+                <th scope="col" class="num">Value [range]</th>
+                <th scope="col" class="num">n</th>
+                <th scope="col">Evidence</th>
+              </tr>
+            </thead>
+            <tbody id="observations-tbody"></tbody>
+          </table>
+        </div>
+        <p class="empty-state" id="observations-empty" hidden>
+          No observations match this filter. Clear the search or choose another kind.
+        </p>
+      </section>
+
+      <section class="panel" id="mechanisms" data-tab-panel="mechanisms" role="tabpanel" aria-labelledby="mechanisms-title" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="mechanisms-title">Mechanisms</h2>
+          <p class="panel-note">
+            Falsifiable neuron hypotheses with tests, contradictions, and evidence.
+          </p>
+        </div>
+        <div id="hypotheses-list" class="hypotheses-list"></div>
+      </section>
+
+      <footer class="footer">
+        <div class="footer-brand">
+          <span class="footer-wordmark">▦ MODEL SHEET</span>
+          <span class="footer-note">demo data only · no external requests</span>
+        </div>
+        <div class="footer-meta">
+          <span id="footer-build">build —</span>
+          <button type="button" class="footer-hash" id="footer-hash"
+                  aria-label="Copy sheet hash" title="Copy sheet hash">sheet —</button>
+          <span id="footer-expiry">expiry —</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true" hidden></div>
+
+  <aside id="evidence-drawer" class="drawer" role="dialog" aria-modal="true"
+         aria-labelledby="inspector-title" aria-hidden="true" hidden>
+    <header class="drawer-head">
+      <div>
+        <p class="drawer-kicker" id="inspector-kicker">Inspector</p>
+        <h2 class="drawer-heading" id="inspector-title">Record</h2>
+      </div>
+      <button type="button" id="inspector-close" class="drawer-close" aria-label="Close inspector">×</button>
+    </header>
+    <div id="inspector-body" class="drawer-body"></div>
+  </aside>
+
+  <section id="demo-bar" class="demo-bar" role="region"
+           aria-label="Interactive visual demo" hidden>
+    <div class="demo-progress" aria-hidden="true">
+      <div class="demo-progress-fill" id="demo-progress-fill"></div>
+    </div>
+    <div class="demo-bar-inner">
+      <div class="demo-copy">
+        <div class="demo-meta">
+          <span class="demo-step-counter" id="demo-step-counter">STEP 1 / 9</span>
+          <div class="demo-dots" id="demo-dots" aria-label="Demo steps"></div>
+        </div>
+        <h2 class="demo-step-title" id="demo-step-title">Visual Demo</h2>
+        <p class="demo-step-summary" id="demo-step-summary"></p>
+      </div>
+      <div class="demo-controls">
+        <button type="button" class="btn demo-btn" id="demo-prev" aria-label="Previous demo step">← Prev</button>
+        <button type="button" class="btn demo-btn" id="demo-play" aria-pressed="false">▶ Auto-play</button>
+        <button type="button" class="btn demo-btn demo-btn-primary" id="demo-next" aria-label="Next demo step">Next →</button>
+        <button type="button" class="btn demo-btn demo-btn-exit" id="demo-exit" aria-label="Exit visual demo">×</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="inspector-announcer" class="visually-hidden" aria-live="polite"></div>
+  <div id="copy-status" class="visually-hidden" aria-live="polite"></div>
+  <div id="demo-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <noscript>
+    <p class="noscript">Model Sheet needs JavaScript to render the demo atlas.</p>
+  </noscript>
+
+  <script type="module" src="static/js/app.js"></script>
+</body>
+</html>
