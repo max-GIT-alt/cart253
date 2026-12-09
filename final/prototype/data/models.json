@@ -1,1 +1,0 @@
-{"active_id": "db-qwen25-3b", "models": [{"active": true, "cached": true, "format": "gguf", "id": "db-qwen25-3b", "name": "qwen2.5-3b-instruct (Q4_K_M GGUF) [Probed]", "size_mb": 2007.4}]}
