@@ -4,7 +4,7 @@ Maxim Yakimenko
 
 https://max-git-alt.github.io/cart253/final/prototype/
 
-![Screenshot of the Model Sheet prototype](images/prototype-screenshot.png)
+![Screenshot of the Model Sheet prototype](cart253/images/prototype-screenshot.png)
 
 ## Description
 
